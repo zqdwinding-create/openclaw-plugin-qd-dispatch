@@ -1,0 +1,31 @@
+{
+  "id": "qd-dispatch",
+  "name": "Ticket Dispatch",
+  "description": "登记制派单工具 qd_dispatch（台账校验+子任务派发；内置登记簿页面服务与零配置自包含引擎）",
+  "version": "0.2.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "defaultTargetAgent": { "type": "string", "description": "派单目标执行者 agent id（未配置且调用未指定 agent 时拒绝派发：E_NO_TARGET）" },
+      "ledgerProject": { "type": "string", "description": "台账项目流（省略=自动全流扫描定位工单所在流；显式指定则固定该流）" },
+      "dataDir": { "type": "string", "description": "数据根覆盖（task-events/console-logs 等的父目录；缺省用插件内 data/ 空目录）" },
+      "panelPort": { "type": "number", "description": "登记簿页面服务起始端口（127.0.0.1 绑定；被占自动+1 至多 5 次。缺省 41207）" },
+      "actor": { "type": "string", "description": "台账查询 --actor 身份（缺省 qd-dispatch-plugin；查询模式不落账）" },
+      "dispatchTimeoutMs": { "type": "number", "description": "派发等待超时毫秒（缺省 180000）" },
+      "redactPatterns": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "附加脱敏正则 source 列表（默认掩码长 token 形字符串）"
+      }
+    }
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "qd_dispatch"
+    ]
+  }
+}

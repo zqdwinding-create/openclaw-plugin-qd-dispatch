@@ -1,0 +1,59 @@
+{
+  "name": "openclaw-plugin-qd-dispatch",
+  "version": "0.2.0",
+  "description": "登记制派单闸门 + 本地任务登记簿页面服务（OpenClaw 插件）：子智能体派活必须先领工单号，附带 127.0.0.1 免认证网页查看全部工单状态与轨迹",
+  "type": "module",
+  "license": "MIT",
+  "author": "zqdwinding-create",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zqdwinding-create/openclaw-plugin-qd-dispatch.git"
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "task-dispatch",
+    "ticket-ledger",
+    "subagent",
+    "agent-orchestration"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "plugin:build": "npm run build && openclaw plugins build --entry ./dist/index.js",
+    "plugin:validate": "npm run build && openclaw plugins lint --root .",
+    "test": "vitest run --config ./vitest.config.ts"
+  },
+  "files": [
+    "dist",
+    "engine",
+    "data",
+    "src",
+    "openclaw.plugin.json",
+    "README.md",
+    "INSTALL.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "openclaw": ">=2026.5.17 <2027.0.0"
+  },
+  "dependencies": {
+    "typebox": "^1.1.38"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "^3.2.0"
+  },
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.5.17"
+    },
+    "build": {
+      "openclawVersion": "2026.12.1"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+# 依赖与构建缓存（dist 随仓发布：插件装载直用 dist/index.js，不要求用户本地编译）
+node_modules/
+*.tsbuildinfo
+
+# Python 编译缓存（含机器路径，绝不入包）
+__pycache__/
+*.pyc
+
+# 真实台账数据绝不入库：data/ 下运行期生成的数据文件全部忽略。
+# 仅放行打包样例 demo-project.jsonl（事件流）与其重放产物（内容全虚构）。
+data/task-events/*
+!data/task-events/demo-project.jsonl
+data/task-events/.gitkeep
+data/console-logs/*
+data/checkpoints/*
+data/feedback/*
+data/ingress/*
+data/team-tasks/*
+data/legacy/workitems/*
+data/board-snapshot.json
+
+# 引擎 CLI 运行期写盘路径（任务书外发箱/经验库/风险登记/控制台页面），一律不入库
+data/dispatch-outbox/
+data/lessons-learned.jsonl
+data/risk-register/
+data/console/
+
+# 运行期执行者注册表与路由/词表配置（含本地环境信息），不入库
+config/
+
+# 引擎 CLI 的问题登记文件（写仓库根），不入库
+PROBLEM.md
+
+# 开发期本地文件
+.env
+*.local
+.DS_Store
