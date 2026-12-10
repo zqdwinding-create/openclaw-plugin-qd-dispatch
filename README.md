@@ -42,6 +42,77 @@ openclaw plugins install --force --accept-capabilities .
 依赖：Node.js ≥ 20、python3（页面渲染用，纯标准库无第三方依赖）。
 
 > 安装细节、从零验证、故障排除见 [INSTALL.md](INSTALL.md)。
+> **装完必读**：运营闭环依赖三个定时任务，插件不会自动创建——见下方 [⏰ 安装后所需定时任务](#-安装后所需定时任务运营依赖) 章节，详细版见 [docs/required-automations.md](docs/required-automations.md)。
+
+## ⏰ 安装后所需定时任务（运营依赖）
+
+插件本体零配置自包含（装完即有派单闸门 + 登记簿页面），但**运营闭环依赖三个定时任务**，插件不会自动创建，装完必须手动配置。详细版与例外说明见 [docs/required-automations.md](docs/required-automations.md)。
+
+### ① 自动派单送达巡检
+
+- **用途**：盯 `<dataDir>/dispatch-outbox/` 待送达任务书，对照 `task-events/ingress.jsonl` 已有 claim/deliver/failure 事件防重复送达；未送达的按 `payload.owner` 用 sessions_spawn 送达（每轮≤2 单）；审计类 auditor 高险与低置信单不自动送、转人工通报；送达失败写 failure 事件；无待送只回 `HEARTBEAT_OK`。
+- **建议调度**：`*/30 8-22 * * *`（工作时间每 30 分钟）
+
+```bash
+openclaw cron add \
+  --cron "*/30 8-22 * * *" --tz Asia/Shanghai --exact \
+  --session isolated \
+  --agent <巡检agent，本机=main> \
+  --timeout-seconds 300 \
+  "自动派单送达巡检" \
+  "【自动派单送达巡检】检查 <dataDir绝对路径>/dispatch-outbox/ 下待送达的任务书：对照 <dataDir绝对路径>/task-events/ingress.jsonl，凡已有 claim/deliver/failure 事件的跳过（防重复送达）；对未送达的按 payload.owner 用 sessions_spawn(agentId=owner, mode=run, task=任务书全文加认领回写指引) 送达，每次最多送 2 单（并发上限 2）；审计类 auditor 高险职能与低置信单不自动送，记录并转人工通报（用 message 工具发到你自己的通报渠道）；送达失败写 failure 事件转人工。无待送任务则不做任何操作、回复仅限单独一行 HEARTBEAT_OK。结果追踪：完成的送达在当日日流水记一行；卡点写 PROBLEM.md；新行动项写 TODO.md。"
+```
+
+### ② 漏登对账兜底
+
+- **用途**：任务登记是软挂载（靠会话自觉，无强制钩子），此任务每日比对聊天转录与台账补漏登：读当日转录 role=user 消息 → 过滤疑似派工 → 对照台账 create/--parent 事件 + sessions_list 派单核查 → 漏登用 `ingest_cli.py` 逐条补登（失败如实记录）；零漏登只回 `NO_REPLY`。
+- **建议调度**：`0 21 * * *`（每日 21:00）
+- **⚠️ 前提**：须在**主会话**运行（读转录 + sessions_list 需要）；补登命令属 qd-harness 工具仓，不在插件包内。
+
+```bash
+openclaw cron add \
+  --cron "0 21 * * *" --tz Asia/Shanghai \
+  --session "session:agent:<主助手agent>:main" \
+  --agent <主助手agent，本机=main> \
+  --announce --channel <接收渠道，本机=telegram> --to <接收chatId> \
+  --timeout-seconds 900 \
+  "漏登对账兜底" \
+  "【漏登对账兜底 · 每日 21:00】1) 读今天全通道转录 <conversations根>/raw/YYYY-MM/YYYY-MM-DD_*.jsonl（跳过主助手自身会话与 heartbeat、dashboard 文件），提取 role=user 消息原文。2) 过滤疑似派工：动作指令、动手请求、明确新目标；排除寒暄、知识问答、进度追问、定时任务自己生成的内容。3) 读台账 <dataDir绝对路径>/task-events/ 下所有 .jsonl，找出今天 create 与 --parent 归入事件，逐一比对。4) 用 sessions_list（kind=subagent）查当天由主助手创建的子会话，任务书含工单号且工单在台账存在，否则算漏登。5) 漏登逐条补登：<工具仓路径>/engineering/qdharness/ingest_cli.py --channel <真实渠道名> --sender <发送者标识> --text 「<用户原话或派单目标>」 --project <归属流>；补登失败如实记录禁止静默。红线：转录只读；台账只追加不改历史；零删除；不外部发消息。有漏登列「漏登 N 条已补登记」+每条一行；零漏登最终回复只写 NO_REPLY。"
+```
+
+### ③ reconcile 例检
+
+- **用途**：台账健康三层例检（如 stale 长跑单、registered 超期无人认领），有发现**追加写** `<工具仓>/PROBLEM.md`（只追加），无发现不写；`--dry-run` 空跑只报不写；核实过的真活跃长跑单记入 `config/reconcile_whitelist.json`（`{"whitelist":[{"task_id","verified_date","reason"}]}`）豁免噪音。
+- **建议调度**：每日一次（如 `0 8 * * *`），先 `--dry-run` 验证再实跑。
+- **⚠️ 本机例外**：本机原「影子日巡」已并入宿主 observation 日巡、不单独建 cron；**独立安装者没有宿主日巡可搭车，必须自建**（`reconcile.py` 属 qd-harness 工具仓，不在插件包内）。
+
+```bash
+# 第一步：空跑验证（不写 PROBLEM.md）
+cd <工具仓路径> && python3.14 engineering/qdharness/reconcile.py --dry-run
+
+# 第二步：实跑调度（有发现追加 PROBLEM.md）
+openclaw cron add \
+  --cron "0 8 * * *" --tz Asia/Shanghai \
+  --session isolated \
+  --agent <巡检agent，本机=main> \
+  --command 'cd <工具仓路径> && python3.14 engineering/qdharness/reconcile.py' \
+  --timeout-seconds 120 \
+  "reconcile 例检"
+```
+
+### 环境定制项（因安装而异，逐一核对）
+
+| 定制项 | 说明 | 本机参照 |
+|--------|------|----------|
+| target 通道 | ① 异常通报渠道、② 投递渠道（`--announce --channel --to`） | ② telegram `8680132071`；① 通报走飞书 |
+| agent 归属 | ①②③ 的 `--agent`（须有对应文件/工具权限） | 全部 `main` |
+| session 目标 | ①③ `isolated`；② 必须主会话 `session:agent:<主助手>:main` | `session:agent:main:main` |
+| transcript 访问权限 | ② 需可读 `<conversations根>/raw/YYYY-MM/*.jsonl` | main 主会话 |
+| python3.14 要求 | ②③ 脚本按 python3.14 运行（纯标准库）；页面引擎一般 python3 即可 | python3.14 |
+| dataDir / 路径 | 所有 `<dataDir绝对路径>`、`<conversations根>`、`<工具仓路径>` 按实际部署替换 | `<dataDir>`=`qd-harness/data` |
+
+> 三个任务通用红线：转录只读；台账 append-only 零删除零改写；不静默吞失败。详细版与例外说明：[docs/required-automations.md](docs/required-automations.md)。
+
 
 ## 登记簿页面
 
